@@ -1,0 +1,55 @@
+# Exemplo de configuração Nginx com HTTPS (Certbot / Let's Encrypt)
+# Copie para /etc/nginx/sites-available/cogniva e ative em /etc/nginx/sites-enabled/
+
+server {
+    listen 80;
+    server_name seu-dominio.com.br www.seu-dominio.com.br;
+
+    # Redireciona todo tráfego HTTP para HTTPS
+    return 301 https://$host$request_uri;
+}
+
+server {
+    listen 443 ssl http2;
+    server_name seu-dominio.com.br www.seu-dominio.com.br;
+
+    # Certificados gerados via: sudo certbot --nginx -d seu-dominio.com.br
+    ssl_certificate /etc/letsencrypt/live/seu-dominio.com.br/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/seu-dominio.com.br/privkey.pem;
+    include /etc/letsencrypt/options-ssl-nginx.conf;
+    ssl_dhparam /etc/letsencrypt/ssl-dhparams.pem;
+
+    # Limite para upload de imagens (2 MB por imagem + margem)
+    client_max_body_size 6M;
+
+    # Cabeçalhos básicos de segurança
+    add_header X-Frame-Options "SAMEORIGIN" always;
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+
+    # Compressão Gzip
+    gzip on;
+    gzip_types text/plain text/css application/json application/javascript image/svg+xml;
+    gzip_min_length 1024;
+
+    # Bloqueia qualquer tentativa de acesso direto a arquivos ocultos, banco de dados, logs ou .env
+    location ~ /\. {
+        deny all;
+    }
+    location ~* \.(db|sqlite|sqlite3|wal|shm|env|log|sql|bak)$ {
+        deny all;
+    }
+
+    # Proxy reverso para o servidor único Express (API + SPA frontend/dist)
+    location / {
+        proxy_pass http://127.0.0.1:3001;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_read_timeout 60s;
+    }
+}

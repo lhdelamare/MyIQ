@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 164" width="180" height="164">
+    <rect x="0" y="0" width="180" height="164" rx="18" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="2"/>
+    <g transform="translate(10 6)">
+      <polygon points="80,14 140,46 80,78 20,46" fill="#A78BFA" stroke="#0F172A" stroke-width="2.2"/>
+      <polygon points="20,46 80,78 80,136 20,104" fill="#7C3AED" stroke="#0F172A" stroke-width="2.2"/>
+      <polygon points="80,78 140,46 140,104 80,136" fill="#5B21B6" stroke="#0F172A" stroke-width="2.2"/>
+      <line x1="40" y1="35" x2="100" y2="67" stroke="#0F172A" stroke-width="1.5"/>
+      <line x1="60" y1="25" x2="120" y2="57" stroke="#0F172A" stroke-width="1.5"/>
+      <line x1="40" y1="57" x2="100" y2="25" stroke="#0F172A" stroke-width="1.5"/>
+      <line x1="60" y1="67" x2="120" y2="35" stroke="#0F172A" stroke-width="1.5"/>
+      <line x1="40" y1="57" x2="40" y2="115" stroke="#0F172A" stroke-width="1.5"/>
+      <line x1="60" y1="67" x2="60" y2="125" stroke="#0F172A" stroke-width="1.5"/>
+      <line x1="20" y1="65" x2="80" y2="97" stroke="#0F172A" stroke-width="1.5"/>
+      <line x1="20" y1="85" x2="80" y2="117" stroke="#0F172A" stroke-width="1.5"/>
+      <line x1="100" y1="67" x2="100" y2="125" stroke="#0F172A" stroke-width="1.5"/>
+      <line x1="120" y1="57" x2="120" y2="115" stroke="#0F172A" stroke-width="1.5"/>
+      <line x1="80" y1="97" x2="140" y2="65" stroke="#0F172A" stroke-width="1.5"/>
+      <line x1="80" y1="117" x2="140" y2="85" stroke="#0F172A" stroke-width="1.5"/>
+    </g>
+  </svg>

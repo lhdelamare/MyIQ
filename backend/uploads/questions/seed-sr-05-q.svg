@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 260 80" width="260" height="80">
+    <rect x="0" y="0" width="260" height="80" rx="16" fill="#F5F3FF" stroke="#DDD6FE" stroke-width="2"/>
+    <text x="130" y="34" text-anchor="middle" font-family="Inter, Arial, sans-serif" font-size="14" font-weight="700" fill="#0F172A">Compare as 4 alternativas</text>
+    <text x="130" y="56" text-anchor="middle" font-family="Inter, Arial, sans-serif" font-size="12" fill="#6D28D9">Apenas uma não pode ser obtida por rotação</text>
+  </svg>

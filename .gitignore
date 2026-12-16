@@ -1,0 +1,14 @@
+node_modules/
+dist/
+.env
+backend/.env
+backend/data/*.db
+backend/data/*.db-shm
+backend/data/*.db-wal
+backend/storage/reports/*.pdf
+backend/logs/
+backups/
+frontend/dist/
+.DS_Store
+*.log
+*.tsbuildinfo

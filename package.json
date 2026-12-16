@@ -1,0 +1,25 @@
+{
+  "name": "cogniva-mvp",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Cogniva - Plataforma de Avaliação Cognitiva e Raciocínio Lógico",
+  "scripts": {
+    "install:all": "npm install && npm --prefix backend install && npm --prefix frontend install",
+    "setup": "npm run install:all && npm run migrate && npm run seed",
+    "dev": "concurrently -n \"API,WEB\" -c \"blue,magenta\" \"npm --prefix backend run dev\" \"npm --prefix frontend run dev\"",
+    "dev:backend": "npm --prefix backend run dev",
+    "dev:frontend": "npm --prefix frontend run dev",
+    "build": "npm --prefix frontend run build && npm --prefix backend run build",
+    "start": "NODE_ENV=production npm --prefix backend run start",
+    "migrate": "npm --prefix backend run migrate",
+    "seed": "npm --prefix backend run seed",
+    "create-admin": "npm --prefix backend run create-admin",
+    "backup": "bash scripts/backup.sh",
+    "test": "npm --prefix backend run test",
+    "test:e2e": "npm --prefix backend run test:e2e",
+    "test:all": "npm --prefix backend run test:all"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2"
+  }
+}
