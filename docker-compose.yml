@@ -3,15 +3,23 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-    container_name: iqtest-app
     restart: unless-stopped
-    ports:
-      - "${PORT:-3001}:3001"
-    env_file:
-      - .env
+    expose:
+      - "3001"
     environment:
-      NODE_ENV: production
-      PORT: 3001
+      - NODE_ENV=${NODE_ENV:-production}
+      - PORT=${PORT:-3001}
+      - APP_URL=${APP_URL:-http://localhost:3001}
+      - JWT_SECRET=${JWT_SECRET}
+      - JWT_EXPIRES_IN=${JWT_EXPIRES_IN:-7d}
+      - DATABASE_PATH=${DATABASE_PATH:-./data/database.db}
+      - ASAAS_ENV=${ASAAS_ENV:-sandbox}
+      - ASAAS_API_KEY=${ASAAS_API_KEY:-}
+      - ASAAS_WEBHOOK_TOKEN=${ASAAS_WEBHOOK_TOKEN:-}
+      - ADMIN_NAME=${ADMIN_NAME:-Administrador IQ Test}
+      - ADMIN_EMAIL=${ADMIN_EMAIL:-}
+      - ADMIN_PASSWORD=${ADMIN_PASSWORD:-}
+      - ADMIN_AGE=${ADMIN_AGE:-35}
     volumes:
       - iqtest_data:/app/backend/data
       - iqtest_uploads:/app/backend/uploads
