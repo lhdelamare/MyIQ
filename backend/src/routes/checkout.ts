@@ -5,6 +5,7 @@ import { config } from '../config';
 import { db, getSetting } from '../db/database';
 import { AuthRequest, canAccessSession, optionalAuth, timingSafeHashEquals } from '../middleware/auth';
 import {
+  AsaasApiError,
   createAsaasPayment,
   createOrFindAsaasCustomer,
   getAsaasConfig,
@@ -16,19 +17,88 @@ import { triggerImmediateEmailsForResult } from '../services/emailService';
 
 const router = Router();
 
-const createCheckoutSchema = z.object({
-  billingType: z.enum(['PIX', 'CREDIT_CARD', 'BOLETO', 'UNDEFINED']).default('PIX'),
-  customerName: z.string().trim().min(2, 'Informe seu nome completo.'),
-  customerEmail: z.string().trim().email('E-mail inválido.').toLowerCase(),
-  customerCpf: z
+const creditCardSchema = z.object({
+  holderName: z.string().trim().min(2, 'Informe o nome impresso no cartão.'),
+  number: z
     .string()
     .trim()
     .refine((val) => {
       const digits = val.replace(/\D/g, '');
-      return digits.length === 11 || digits.length === 14;
-    }, 'Informe um CPF (11 dígitos) ou CNPJ (14 dígitos) válido.'),
-  customerPhone: z.string().trim().optional().default(''),
+      return digits.length >= 13 && digits.length <= 19;
+    }, 'Número do cartão inválido.'),
+  expiryMonth: z
+    .string()
+    .trim()
+    .refine((val) => {
+      const n = parseInt(val.replace(/\D/g, ''), 10);
+      return Number.isInteger(n) && n >= 1 && n <= 12;
+    }, 'Mês de validade do cartão inválido (01 a 12).'),
+  expiryYear: z
+    .string()
+    .trim()
+    .refine((val) => {
+      const digits = val.replace(/\D/g, '');
+      const year = digits.length === 2 ? 2000 + parseInt(digits, 10) : parseInt(digits, 10);
+      return year >= new Date().getFullYear() && year <= 2099;
+    }, 'Ano de validade do cartão inválido.'),
+  ccv: z
+    .string()
+    .trim()
+    .refine((val) => {
+      const digits = val.replace(/\D/g, '');
+      return digits.length === 3 || digits.length === 4;
+    }, 'Código de segurança (CVV) inválido.'),
+  postalCode: z
+    .string()
+    .trim()
+    .refine((val) => val.replace(/\D/g, '').length === 8, 'Informe um CEP válido (8 dígitos).'),
+  addressNumber: z.string().trim().min(1, 'Informe o número do endereço de cobrança.'),
 });
+
+const createCheckoutSchema = z
+  .object({
+    billingType: z.enum(['PIX', 'CREDIT_CARD', 'BOLETO', 'UNDEFINED']).default('PIX'),
+    customerName: z.string().trim().min(2, 'Informe seu nome completo.'),
+    customerEmail: z.string().trim().email('E-mail inválido.').toLowerCase(),
+    customerCpf: z
+      .string()
+      .trim()
+      .refine((val) => {
+        const digits = val.replace(/\D/g, '');
+        return digits.length === 11 || digits.length === 14;
+      }, 'Informe um CPF (11 dígitos) ou CNPJ (14 dígitos) válido.'),
+    customerPhone: z.string().trim().optional().default(''),
+    creditCard: creditCardSchema.optional(),
+  })
+  .superRefine((data, ctx) => {
+    if (data.billingType === 'CREDIT_CARD') {
+      if (!data.creditCard) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: 'Preencha os dados do cartão de crédito para finalizar o pagamento.',
+          path: ['creditCard'],
+        });
+      }
+      const phoneDigits = (data.customerPhone || '').replace(/\D/g, '');
+      if (phoneDigits.length < 10 || phoneDigits.length > 11) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: 'Informe um telefone/WhatsApp válido com DDD para pagamento com cartão.',
+          path: ['customerPhone'],
+        });
+      }
+    }
+  });
+
+function getClientIp(req: Request): string {
+  const xff = req.headers['x-forwarded-for'];
+  const raw = Array.isArray(xff) ? xff[0] : typeof xff === 'string' ? xff.split(',')[0] : req.ip || '';
+  const cleaned = raw.trim().replace(/^::ffff:/, '');
+  if (!cleaned || cleaned === '::1') {
+    return '127.0.0.1';
+  }
+  return cleaned;
+}
 
 function unlockResultByPayment(paymentId: string, resultId: string): void {
   const tx = db.transaction(() => {
@@ -158,8 +228,10 @@ router.post('/:resultId/pay', optionalAuth, async (req: AuthRequest, res: Respon
     return;
   }
 
-  const { billingType, customerName, customerEmail, customerCpf, customerPhone } = parsed.data;
+  const { billingType, customerName, customerEmail, customerCpf, customerPhone, creditCard } =
+    parsed.data;
   const cleanCpf = customerCpf.replace(/\D/g, '');
+  const cleanPhone = (customerPhone || '').replace(/\D/g, '');
   const amount = parseFloat(getSetting('report_price', '29.90'));
   const amountCents = Math.round(amount * 100);
   const siteName = getSetting('site_name', 'IQ Test');
@@ -191,6 +263,13 @@ router.post('/:resultId/pay', optionalAuth, async (req: AuthRequest, res: Respon
         );
       }
 
+      const normalizedExpiryYear = creditCard
+        ? (() => {
+            const digits = creditCard.expiryYear.replace(/\D/g, '');
+            return digits.length === 2 ? `20${digits}` : digits;
+          })()
+        : '';
+
       const asaasPayment = await createAsaasPayment({
         customerId: asaasCustomerId,
         billingType,
@@ -198,6 +277,27 @@ router.post('/:resultId/pay', optionalAuth, async (req: AuthRequest, res: Respon
         description: `${siteName} - Relatório Cognitivo Completo (#${row.id.slice(0, 8)})`,
         externalReference: row.id,
         successUrl: `${config.appUrl}/reports/${row.id}`,
+        ...(billingType === 'CREDIT_CARD' && creditCard
+          ? {
+              creditCard: {
+                holderName: creditCard.holderName,
+                number: creditCard.number,
+                expiryMonth: creditCard.expiryMonth,
+                expiryYear: normalizedExpiryYear,
+                ccv: creditCard.ccv,
+              },
+              creditCardHolderInfo: {
+                name: customerName,
+                email: customerEmail,
+                cpfCnpj: cleanCpf,
+                postalCode: creditCard.postalCode,
+                addressNumber: creditCard.addressNumber,
+                phone: cleanPhone,
+                mobilePhone: cleanPhone,
+              },
+              remoteIp: getClientIp(req),
+            }
+          : {}),
       });
 
       let pixQrCode = '';
@@ -258,7 +358,8 @@ router.post('/:resultId/pay', optionalAuth, async (req: AuthRequest, res: Respon
       });
       return;
     } catch (err: any) {
-      res.status(502).json({
+      const status = err instanceof AsaasApiError ? err.httpStatus : 502;
+      res.status(status).json({
         error: err?.message || 'Falha ao comunicar com o gateway Asaas.',
       });
       return;

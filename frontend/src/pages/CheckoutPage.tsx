@@ -71,9 +71,9 @@ const METHODS = [
     icon: QrCode,
   },
   {
-    id: 'UNDEFINED' as const,
-    label: 'Cartão / Checkout Asaas',
-    sub: 'Cartão de crédito ou PIX via link seguro',
+    id: 'CREDIT_CARD' as const,
+    label: 'Cartão de Crédito',
+    sub: 'Aprovação imediata na hora',
     icon: CreditCard,
   },
   {
@@ -84,6 +84,46 @@ const METHODS = [
   },
 ];
 
+function formatCardNumber(value: string): string {
+  const digits = value.replace(/\D/g, '').slice(0, 16);
+  return digits.replace(/(\d{4})(?=\d)/g, '$1 ');
+}
+
+function formatCardExpiry(value: string): string {
+  const digits = value.replace(/\D/g, '').slice(0, 6);
+  if (digits.length <= 2) return digits;
+  return `${digits.slice(0, 2)}/${digits.slice(2)}`;
+}
+
+function formatCep(value: string): string {
+  const digits = value.replace(/\D/g, '').slice(0, 8);
+  if (digits.length <= 5) return digits;
+  return `${digits.slice(0, 5)}-${digits.slice(5)}`;
+}
+
+function formatCpfCnpj(value: string): string {
+  const d = value.replace(/\D/g, '').slice(0, 14);
+  if (d.length <= 11) {
+    return d
+      .replace(/(\d{3})(\d)/, '$1.$2')
+      .replace(/(\d{3})(\d)/, '$1.$2')
+      .replace(/(\d{3})(\d{1,2})$/, '$1-$2');
+  }
+  return d
+    .replace(/(\d{2})(\d)/, '$1.$2')
+    .replace(/(\d{3})(\d)/, '$1.$2')
+    .replace(/(\d{3})(\d)/, '$1/$2')
+    .replace(/(\d{4})(\d{1,2})$/, '$1-$2');
+}
+
+function formatPhone(value: string): string {
+  const d = value.replace(/\D/g, '').slice(0, 11);
+  if (d.length <= 2) return d;
+  if (d.length <= 6) return `(${d.slice(0, 2)}) ${d.slice(2)}`;
+  if (d.length <= 10) return `(${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}`;
+  return `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}`;
+}
+
 export function CheckoutPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
@@ -93,11 +133,19 @@ export function CheckoutPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
-  const [billingType, setBillingType] = useState<'PIX' | 'UNDEFINED' | 'BOLETO'>('PIX');
+  const [billingType, setBillingType] = useState<'PIX' | 'CREDIT_CARD' | 'BOLETO'>('PIX');
   const [customerName, setCustomerName] = useState('');
   const [customerEmail, setCustomerEmail] = useState('');
   const [customerCpf, setCustomerCpf] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
+
+  // Credit card fields (transparent checkout via Asaas API v3)
+  const [cardHolderName, setCardHolderName] = useState('');
+  const [cardNumber, setCardNumber] = useState('');
+  const [cardExpiry, setCardExpiry] = useState('');
+  const [cardCvv, setCardCvv] = useState('');
+  const [cardPostalCode, setCardPostalCode] = useState('');
+  const [cardAddressNumber, setCardAddressNumber] = useState('');
 
   const [creating, setCreating] = useState(false);
   const [payment, setPayment] = useState<PaymentResult | null>(null);
@@ -176,6 +224,83 @@ export function CheckoutPage() {
     e.preventDefault();
     if (!id) return;
     setError('');
+
+    if (customerName.trim().length < 2) {
+      setError('Informe seu nome completo.');
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customerEmail.trim())) {
+      setError('Informe um e-mail válido.');
+      return;
+    }
+    const cpfDigits = customerCpf.replace(/\D/g, '');
+    if (cpfDigits.length !== 11 && cpfDigits.length !== 14) {
+      setError('Informe um CPF (11 dígitos) ou CNPJ (14 dígitos) válido.');
+      return;
+    }
+
+    let creditCardPayload:
+      | {
+          holderName: string;
+          number: string;
+          expiryMonth: string;
+          expiryYear: string;
+          ccv: string;
+          postalCode: string;
+          addressNumber: string;
+        }
+      | undefined;
+
+    if (billingType === 'CREDIT_CARD') {
+      const phoneDigits = customerPhone.replace(/\D/g, '');
+      if (phoneDigits.length < 10 || phoneDigits.length > 11) {
+        setError('Informe um telefone/WhatsApp válido com DDD para pagamento com cartão.');
+        return;
+      }
+      const holder = (cardHolderName || customerName).trim();
+      if (holder.length < 2) {
+        setError('Informe o nome impresso no cartão.');
+        return;
+      }
+      const numDigits = cardNumber.replace(/\D/g, '');
+      if (numDigits.length < 13 || numDigits.length > 19) {
+        setError('Informe um número de cartão de crédito válido.');
+        return;
+      }
+      const [rawMonth = '', rawYear = ''] = cardExpiry.split('/');
+      const monthNum = parseInt(rawMonth.replace(/\D/g, ''), 10);
+      const yearDigits = rawYear.replace(/\D/g, '');
+      const fullYear = yearDigits.length === 2 ? `20${yearDigits}` : yearDigits;
+      if (!monthNum || monthNum < 1 || monthNum > 12 || fullYear.length !== 4) {
+        setError('Informe a validade do cartão no formato MM/AAAA (ex: 08/2029).');
+        return;
+      }
+      const cvvDigits = cardCvv.replace(/\D/g, '');
+      if (cvvDigits.length < 3 || cvvDigits.length > 4) {
+        setError('Informe o código de segurança (CVV) de 3 ou 4 dígitos.');
+        return;
+      }
+      const cepDigits = cardPostalCode.replace(/\D/g, '');
+      if (cepDigits.length !== 8) {
+        setError('Informe um CEP válido com 8 dígitos.');
+        return;
+      }
+      if (!cardAddressNumber.trim()) {
+        setError('Informe o número do endereço de cobrança.');
+        return;
+      }
+
+      creditCardPayload = {
+        holderName: holder,
+        number: numDigits,
+        expiryMonth: String(monthNum).padStart(2, '0'),
+        expiryYear: fullYear,
+        ccv: cvvDigits,
+        postalCode: cepDigits,
+        addressNumber: cardAddressNumber.trim(),
+      };
+    }
+
     setCreating(true);
     try {
       const res = await apiRequest<{ alreadyUnlocked?: boolean; payment?: PaymentResult }>(
@@ -184,10 +309,11 @@ export function CheckoutPage() {
           method: 'POST',
           body: JSON.stringify({
             billingType,
-            customerName,
-            customerEmail,
+            customerName: customerName.trim(),
+            customerEmail: customerEmail.trim(),
             customerCpf,
             customerPhone,
+            ...(creditCardPayload ? { creditCard: creditCardPayload } : {}),
           }),
         }
       );
@@ -351,7 +477,7 @@ export function CheckoutPage() {
                         </CardDescription>
                       </CardHeader>
                       <CardContent>
-                        <form onSubmit={handleGenerateCharge} className="space-y-5">
+                        <form onSubmit={handleGenerateCharge} noValidate className="space-y-5">
                           <div className="space-y-2">
                             <Label>Forma de Pagamento</Label>
                             <div className="grid gap-2.5 sm:grid-cols-3">
@@ -362,7 +488,10 @@ export function CheckoutPage() {
                                   <button
                                     key={m.id}
                                     type="button"
-                                    onClick={() => setBillingType(m.id)}
+                                    onClick={() => {
+                                      setBillingType(m.id);
+                                      setError('');
+                                    }}
                                     className={`flex flex-col items-start rounded-xl border-2 p-3.5 text-left transition-all ${
                                       active
                                         ? 'border-violet-600 bg-violet-50/70'
@@ -415,26 +544,122 @@ export function CheckoutPage() {
                               <Input
                                 id="cpf"
                                 value={customerCpf}
-                                onChange={(e) => setCustomerCpf(e.target.value)}
+                                onChange={(e) => setCustomerCpf(formatCpfCnpj(e.target.value))}
                                 placeholder="000.000.000-00"
                                 required
                               />
                             </div>
                             <div className="space-y-1.5">
-                              <Label htmlFor="phone">Telefone / WhatsApp</Label>
+                              <Label htmlFor="phone">
+                                Telefone / WhatsApp
+                                {billingType === 'CREDIT_CARD' ? ' *' : ''}
+                              </Label>
                               <Input
                                 id="phone"
                                 value={customerPhone}
-                                onChange={(e) => setCustomerPhone(e.target.value)}
+                                onChange={(e) => setCustomerPhone(formatPhone(e.target.value))}
                                 placeholder="(11) 99999-0000"
+                                required={billingType === 'CREDIT_CARD'}
                               />
                             </div>
                           </div>
 
+                          {billingType === 'CREDIT_CARD' && (
+                            <div className="space-y-4 rounded-xl border border-violet-200 bg-violet-50/40 p-4">
+                              <div className="flex items-center gap-2 text-sm font-bold text-navy-900">
+                                <CreditCard className="h-4 w-4 text-violet-700" />
+                                Dados do Cartão de Crédito
+                              </div>
+
+                              <div className="space-y-1.5">
+                                <Label htmlFor="cardHolder">Nome impresso no cartão</Label>
+                                <Input
+                                  id="cardHolder"
+                                  value={cardHolderName}
+                                  onChange={(e) => setCardHolderName(e.target.value.toUpperCase())}
+                                  placeholder={customerName ? customerName.toUpperCase() : 'COMO ESTÁ NO CARTÃO'}
+                                  autoComplete="cc-name"
+                                />
+                              </div>
+
+                              <div className="space-y-1.5">
+                                <Label htmlFor="cardNumber">Número do cartão</Label>
+                                <Input
+                                  id="cardNumber"
+                                  inputMode="numeric"
+                                  value={cardNumber}
+                                  onChange={(e) => setCardNumber(formatCardNumber(e.target.value))}
+                                  placeholder="0000 0000 0000 0000"
+                                  autoComplete="cc-number"
+                                />
+                              </div>
+
+                              <div className="grid gap-3 sm:grid-cols-2">
+                                <div className="space-y-1.5">
+                                  <Label htmlFor="cardExpiry">Validade (MM/AAAA)</Label>
+                                  <Input
+                                    id="cardExpiry"
+                                    inputMode="numeric"
+                                    value={cardExpiry}
+                                    onChange={(e) => setCardExpiry(formatCardExpiry(e.target.value))}
+                                    placeholder="08/2029"
+                                    autoComplete="cc-exp"
+                                  />
+                                </div>
+                                <div className="space-y-1.5">
+                                  <Label htmlFor="cardCvv">Código de segurança (CVV)</Label>
+                                  <Input
+                                    id="cardCvv"
+                                    inputMode="numeric"
+                                    maxLength={4}
+                                    value={cardCvv}
+                                    onChange={(e) => setCardCvv(e.target.value.replace(/\D/g, '').slice(0, 4))}
+                                    placeholder="123"
+                                    autoComplete="cc-csc"
+                                  />
+                                </div>
+                              </div>
+
+                              <div className="grid gap-3 sm:grid-cols-2">
+                                <div className="space-y-1.5">
+                                  <Label htmlFor="cardCep">CEP de cobrança</Label>
+                                  <Input
+                                    id="cardCep"
+                                    inputMode="numeric"
+                                    value={cardPostalCode}
+                                    onChange={(e) => setCardPostalCode(formatCep(e.target.value))}
+                                    placeholder="00000-000"
+                                    autoComplete="postal-code"
+                                  />
+                                </div>
+                                <div className="space-y-1.5">
+                                  <Label htmlFor="cardAddressNum">Número do endereço</Label>
+                                  <Input
+                                    id="cardAddressNum"
+                                    value={cardAddressNumber}
+                                    onChange={(e) => setCardAddressNumber(e.target.value)}
+                                    placeholder="Ex: 123 ou S/N"
+                                  />
+                                </div>
+                              </div>
+
+                              <p className="text-[11px] leading-relaxed text-slate-500">
+                                Seus dados do cartão são transmitidos com criptografia diretamente ao
+                                Asaas e nunca são armazenados em nossos servidores.
+                              </p>
+                            </div>
+                          )}
+
                           <Button type="submit" size="lg" className="w-full" disabled={creating}>
                             {creating
-                              ? 'Gerando cobrança...'
-                              : `Gerar Pagamento • ${formatBRL(info.pricing.amount)}`}
+                              ? billingType === 'CREDIT_CARD'
+                                ? 'Processando pagamento...'
+                                : 'Gerando cobrança...'
+                              : billingType === 'CREDIT_CARD'
+                                ? `Pagar com Cartão • ${formatBRL(info.pricing.amount)}`
+                                : billingType === 'PIX'
+                                  ? `Gerar PIX • ${formatBRL(info.pricing.amount)}`
+                                  : `Gerar Boleto • ${formatBRL(info.pricing.amount)}`}
                             <ArrowRight className="h-4 w-4" />
                           </Button>
                         </form>

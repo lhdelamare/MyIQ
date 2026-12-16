@@ -1,5 +1,6 @@
 import { config } from '../config';
 import { getSetting } from '../db/database';
+import { logError } from './logger';
 
 export interface AsaasConfig {
   env: 'sandbox' | 'production';
@@ -9,16 +10,40 @@ export interface AsaasConfig {
   isConfigured: boolean;
 }
 
+export class AsaasApiError extends Error {
+  httpStatus: number;
+
+  constructor(message: string, httpStatus: number) {
+    super(message);
+    this.name = 'AsaasApiError';
+    this.httpStatus = httpStatus;
+  }
+}
+
 export function getAsaasConfig(): AsaasConfig {
-  const env = (getSetting('asaas_env', config.asaas.env) || 'sandbox') as 'sandbox' | 'production';
-  const apiKey = (getSetting('asaas_api_key', config.asaas.apiKey) || '').trim();
-  const webhookToken = (
-    getSetting('asaas_webhook_token', config.asaas.webhookToken) || config.asaas.webhookToken
-  ).trim();
+  const dbEnv = getSetting('asaas_env', '').trim();
+  const dbApiKey = getSetting('asaas_api_key', '').trim();
+  const dbWebhookToken = getSetting('asaas_webhook_token', '').trim();
+
+  const apiKey = dbApiKey || (config.asaas.apiKey || '').trim();
+  const webhookToken = dbWebhookToken || (config.asaas.webhookToken || '').trim();
+
+  let env: 'sandbox' | 'production' =
+    (dbEnv || config.asaas.env || 'sandbox') === 'production' ? 'production' : 'sandbox';
+
+  // Auto-detect environment from official Asaas v3 key prefixes when present
+  // Prevents accidental mismatch between production key ($aact_prod_...) and sandbox URL
+  if (apiKey.includes('_prod_') || apiKey.startsWith('$aact_prod')) {
+    env = 'production';
+  } else if (apiKey.includes('_hmlg_') || apiKey.startsWith('$aact_hmlg')) {
+    env = 'sandbox';
+  }
+
+  // Official Asaas API v3 URLs
   const baseUrl =
     env === 'production'
       ? 'https://api.asaas.com/v3'
-      : 'https://sandbox.asaas.com/api/v3';
+      : 'https://api-sandbox.asaas.com/v3';
 
   return {
     env,
@@ -34,30 +59,57 @@ async function asaasFetch<T>(
   endpoint: string,
   options: RequestInit = {}
 ): Promise<T> {
-  const res = await fetch(`${cfg.baseUrl}${endpoint}`, {
-    ...options,
-    headers: {
-      'Content-Type': 'application/json',
-      access_token: cfg.apiKey,
-      'User-Agent': 'Cogniva-MVP/1.0',
-      ...(options.headers || {}),
-    },
-  });
+  const url = `${cfg.baseUrl}${endpoint}`;
+  let res: Response;
+
+  try {
+    res = await fetch(url, {
+      ...options,
+      signal: AbortSignal.timeout(25000),
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+        access_token: cfg.apiKey,
+        'User-Agent': 'IQTest-App/1.0',
+        ...(options.headers || {}),
+      },
+    });
+  } catch (err: any) {
+    logError('asaas:network', err, { endpoint, baseUrl: cfg.baseUrl, env: cfg.env });
+    throw new AsaasApiError(
+      'Não foi possível conectar ao servidor de pagamentos Asaas. Tente novamente em instantes.',
+      502
+    );
+  }
 
   const text = await res.text();
   let data: any = {};
   try {
     data = text ? JSON.parse(text) : {};
   } catch {
-    data = { raw: text };
+    data = { raw: text.slice(0, 300) };
   }
 
   if (!res.ok) {
-    const errMsg =
+    let errMsg =
       data?.errors?.[0]?.description ||
       data?.message ||
-      `Erro na API do Asaas (HTTP ${res.status})`;
-    throw new Error(errMsg);
+      `Erro na API do Asaas (HTTP ${res.status}).`;
+
+    if (res.status === 401) {
+      errMsg =
+        'Chave de API do Asaas inválida ou ambiente (Sandbox/Produção) incorreto. Verifique em Admin → Configurações.';
+    }
+
+    logError('asaas:api', new Error(errMsg), {
+      endpoint,
+      baseUrl: cfg.baseUrl,
+      env: cfg.env,
+      status: res.status,
+      asaasErrors: data?.errors,
+    });
+
+    throw new AsaasApiError(errMsg, res.status >= 400 && res.status < 500 ? 400 : 502);
   }
 
   return data as T;
@@ -83,18 +135,38 @@ export async function createOrFindAsaasCustomer(input: {
     }
   }
 
+  const cleanPhone = input.mobilePhone ? input.mobilePhone.replace(/\D/g, '') : '';
+
   const created = await asaasFetch<{ id: string }>(cfg, '/customers', {
     method: 'POST',
     body: JSON.stringify({
       name: input.name,
       email: input.email,
       cpfCnpj: cleanCpf,
-      mobilePhone: input.mobilePhone ? input.mobilePhone.replace(/\D/g, '') : undefined,
+      mobilePhone: cleanPhone || undefined,
       notificationDisabled: false,
     }),
   });
 
   return created.id;
+}
+
+export interface AsaasCreditCardInput {
+  holderName: string;
+  number: string;
+  expiryMonth: string;
+  expiryYear: string;
+  ccv: string;
+}
+
+export interface AsaasCreditCardHolderInfoInput {
+  name: string;
+  email: string;
+  cpfCnpj: string;
+  postalCode: string;
+  addressNumber: string;
+  phone: string;
+  mobilePhone: string;
 }
 
 export interface AsaasPaymentResponse {
@@ -113,10 +185,15 @@ export async function createAsaasPayment(input: {
   description: string;
   externalReference: string;
   successUrl?: string;
+  creditCard?: AsaasCreditCardInput;
+  creditCardHolderInfo?: AsaasCreditCardHolderInfoInput;
+  remoteIp?: string;
 }): Promise<AsaasPaymentResponse> {
   const cfg = getAsaasConfig();
   const dueDate = new Date();
-  dueDate.setDate(dueDate.getDate() + 2);
+  if (input.billingType !== 'CREDIT_CARD') {
+    dueDate.setDate(dueDate.getDate() + 2);
+  }
   const dueDateStr = dueDate.toISOString().split('T')[0];
 
   const payload: Record<string, unknown> = {
@@ -127,6 +204,28 @@ export async function createAsaasPayment(input: {
     description: input.description,
     externalReference: input.externalReference,
   };
+
+  if (input.billingType === 'CREDIT_CARD' && input.creditCard && input.creditCardHolderInfo) {
+    payload.creditCard = {
+      holderName: input.creditCard.holderName.trim(),
+      number: input.creditCard.number.replace(/\D/g, ''),
+      expiryMonth: input.creditCard.expiryMonth.replace(/\D/g, '').padStart(2, '0'),
+      expiryYear: input.creditCard.expiryYear.replace(/\D/g, ''),
+      ccv: input.creditCard.ccv.replace(/\D/g, ''),
+    };
+    payload.creditCardHolderInfo = {
+      name: input.creditCardHolderInfo.name.trim(),
+      email: input.creditCardHolderInfo.email.trim(),
+      cpfCnpj: input.creditCardHolderInfo.cpfCnpj.replace(/\D/g, ''),
+      postalCode: input.creditCardHolderInfo.postalCode.replace(/\D/g, ''),
+      addressNumber: input.creditCardHolderInfo.addressNumber.trim(),
+      phone: input.creditCardHolderInfo.phone.replace(/\D/g, ''),
+      mobilePhone: input.creditCardHolderInfo.mobilePhone.replace(/\D/g, ''),
+    };
+    if (input.remoteIp) {
+      payload.remoteIp = input.remoteIp;
+    }
+  }
 
   if (input.successUrl && input.successUrl.startsWith('https://')) {
     payload.callback = {

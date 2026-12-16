@@ -1344,7 +1344,8 @@ router.post('/settings/logo', (req: AuthRequest, res: Response) => {
 
 router.get('/settings', (_req: AuthRequest, res: Response) => {
   const all = getAllSettings();
-  const hasApiKey = Boolean((all.asaas_api_key || '').trim());
+  const asaasCfg = getAsaasConfig();
+  const hasApiKey = asaasCfg.isConfigured;
   let categoryDistribution = { ...DEFAULT_CATEGORY_DIST };
   if (all.category_distribution_json) {
     try {
@@ -1368,11 +1369,11 @@ router.get('/settings', (_req: AuthRequest, res: Response) => {
       category_distribution: categoryDistribution,
       active_question_counts: activeCounts,
       total_active_questions: totalActiveQuestions,
-      asaas_env: all.asaas_env || 'sandbox',
-      asaas_webhook_token: all.asaas_webhook_token || '',
+      asaas_env: asaasCfg.env,
+      asaas_webhook_token: asaasCfg.webhookToken,
       asaas_api_key_configured: hasApiKey,
       asaas_api_key_masked: hasApiKey
-        ? `${all.asaas_api_key.slice(0, 6)}••••••${all.asaas_api_key.slice(-4)}`
+        ? `${asaasCfg.apiKey.slice(0, 8)}••••••${asaasCfg.apiKey.slice(-4)}`
         : '',
     },
   });
