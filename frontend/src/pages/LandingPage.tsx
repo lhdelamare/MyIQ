@@ -582,11 +582,15 @@ export function LandingPage() {
               São {cfg.questionsPerTest} perguntas progressivas com duração estimada de{' '}
               {cfg.testDurationMinutes} minutos. Inicie agora sem precisar criar conta antes.
             </p>
-            <div className="mt-6 flex flex-col items-center justify-center gap-3 sm:flex-row">
-              <Button size="lg" className="h-13 w-full px-8 sm:w-auto" asChild>
+            <div className="mt-7 flex flex-col items-center justify-center gap-3.5">
+              <Button
+                size="lg"
+                className="h-14 w-full max-w-md rounded-xl bg-violet-600 px-10 text-lg font-extrabold text-white shadow-lg shadow-violet-950/40 hover:bg-violet-500"
+                asChild
+              >
                 <Link to="/test">
                   Iniciar meu teste
-                  <ArrowRight className="h-4 w-4" />
+                  <ArrowRight className="h-5 w-5" />
                 </Link>
               </Button>
               <span className="inline-flex items-center gap-1.5 text-xs text-slate-300">
