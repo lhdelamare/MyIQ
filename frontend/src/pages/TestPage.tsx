@@ -15,7 +15,6 @@ import { BrandLogo } from '@/components/BrandLogo';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
-import { Progress } from '@/components/ui/progress';
 import {
   Dialog,
   DialogContent,
@@ -344,7 +343,7 @@ export function TestPage() {
     <div className="flex min-h-screen flex-col bg-slate-50 text-navy-900">
       {/* Minimalist Distraction-Free Top Bar (No navigation menus!) */}
       <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/95 backdrop-blur">
-        <div className="container flex h-14 max-w-4xl items-center justify-between gap-3">
+        <div className="container flex h-12 max-w-4xl items-center justify-between gap-3">
           {phase === 'running' ? (
             <div className="opacity-85">
               <BrandLogo className="scale-90 origin-left" />
@@ -365,7 +364,7 @@ export function TestPage() {
               </span>
 
               <div
-                className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1 text-sm font-bold tabular-nums transition-colors ${
+                className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold tabular-nums transition-colors sm:text-sm ${
                   secondsLeft <= 120
                     ? 'bg-red-100 text-red-700'
                     : secondsLeft <= 300
@@ -373,7 +372,7 @@ export function TestPage() {
                     : 'bg-navy-900 text-white'
                 }`}
               >
-                <Clock className="h-4 w-4" />
+                <Clock className="h-3.5 w-3.5" />
                 {formatTimer(secondsLeft)}
               </div>
             </div>
@@ -391,10 +390,10 @@ export function TestPage() {
         )}
       </header>
 
-      <main className="container flex flex-1 flex-col justify-center max-w-3xl py-6 sm:py-10">
+      <main className="container flex flex-1 flex-col justify-start max-w-3xl py-3 sm:py-5">
         {error && (
-          <Card className="mb-5 border-red-200 bg-red-50">
-            <CardContent className="flex items-center gap-3 p-4 text-sm text-red-700">
+          <Card className="mb-3 border-red-200 bg-red-50">
+            <CardContent className="flex items-center gap-3 p-3.5 text-sm text-red-700">
               <AlertCircle className="h-5 w-5 shrink-0" />
               <span>{error}</span>
             </CardContent>
@@ -404,53 +403,67 @@ export function TestPage() {
         {/* LOADING */}
         {phase === 'loading' && (
           <Card>
-            <CardContent className="flex flex-col items-center py-20">
+            <CardContent className="flex flex-col items-center py-16">
               <div className="h-9 w-9 animate-spin rounded-full border-4 border-violet-200 border-t-violet-600" />
               <p className="mt-4 text-sm text-slate-500">Verificando sessão de avaliação...</p>
             </CardContent>
           </Card>
         )}
 
-        {/* INTRO SCREEN */}
+        {/* INTRO SCREEN — CTA IMMEDIATELY ABOVE THE FOLD */}
         {(phase === 'intro' || phase === 'starting') && (
           <Card className="overflow-hidden border-slate-200 shadow-lg">
-            <div className="bg-navy-900 p-6 text-white sm:p-8">
+            <div className="bg-navy-900 px-5 py-5 text-white sm:px-7 sm:py-6">
               <Badge className="bg-violet-600 text-white">Avaliação IQ Test</Badge>
-              <h1 className="mt-3 text-2xl font-extrabold sm:text-3xl">
+              <h1 className="mt-2.5 text-2xl font-extrabold leading-tight sm:text-3xl">
                 Prepare-se para iniciar seu teste
               </h1>
-              <p className="mt-2 text-sm text-slate-300">
-                Ambiente focado e livre de distrações. Você responderá {questionsCount} perguntas em
-                dificuldade progressiva — sem precisar criar conta antes.
+              <p className="mt-1.5 text-sm text-slate-300">
+                {questionsCount} perguntas em dificuldade progressiva, até {durationMinutes} minutos
+                — sem precisar criar conta antes.
               </p>
+
+              <div className="mt-5">
+                <Button
+                  size="lg"
+                  className="h-14 w-full rounded-xl bg-violet-600 px-8 text-lg font-extrabold text-white shadow-lg shadow-violet-950/40 hover:bg-violet-500"
+                  onClick={startTest}
+                  disabled={phase === 'starting'}
+                >
+                  <Play className="h-5 w-5 fill-current" />
+                  {phase === 'starting'
+                    ? `Preparando suas ${questionsCount} perguntas...`
+                    : 'Iniciar meu teste'}
+                </Button>
+              </div>
             </div>
-            <CardContent className="space-y-6 p-6 sm:p-8">
-              <div className="grid gap-3 sm:grid-cols-3">
-                <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
-                  <p className="text-xs font-medium text-slate-500">Perguntas</p>
-                  <p className="mt-1 font-display text-xl font-extrabold text-navy-900">
+
+            <CardContent className="space-y-4 p-5 sm:p-6">
+              <div className="grid grid-cols-3 gap-2.5">
+                <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-center sm:text-left">
+                  <p className="text-[11px] font-medium text-slate-500">Perguntas</p>
+                  <p className="mt-0.5 font-display text-base font-extrabold text-navy-900 sm:text-lg">
                     {questionsCount} questões
                   </p>
                 </div>
-                <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
-                  <p className="text-xs font-medium text-slate-500">Tempo Máximo</p>
-                  <p className="mt-1 font-display text-xl font-extrabold text-navy-900">
-                    {durationMinutes} minutos
+                <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-center sm:text-left">
+                  <p className="text-[11px] font-medium text-slate-500">Tempo Máximo</p>
+                  <p className="mt-0.5 font-display text-base font-extrabold text-navy-900 sm:text-lg">
+                    {durationMinutes} min
                   </p>
                 </div>
-                <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
-                  <p className="text-xs font-medium text-slate-500">Habilidades</p>
-                  <p className="mt-1 font-display text-xl font-extrabold text-navy-900">
+                <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-center sm:text-left">
+                  <p className="text-[11px] font-medium text-slate-500">Habilidades</p>
+                  <p className="mt-0.5 font-display text-base font-extrabold text-navy-900 sm:text-lg">
                     5 categorias
                   </p>
                 </div>
               </div>
 
-              <ul className="space-y-2.5 text-sm text-slate-600">
+              <ul className="space-y-1.5 text-xs text-slate-600 sm:text-sm">
                 <li className="flex items-start gap-2">
                   <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-violet-600" />
-                  Cada resposta é salva automaticamente — você pode atualizar a página sem perder
-                  seu progresso.
+                  Respostas salvas automaticamente — você pode atualizar a página sem perder o progresso.
                 </li>
                 <li className="flex items-start gap-2">
                   <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-violet-600" />
@@ -458,31 +471,25 @@ export function TestPage() {
                 </li>
                 <li className="flex items-start gap-2">
                   <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-violet-600" />
-                  Se o cronômetro chegar a zero, suas respostas salvas são enviadas automaticamente.
+                  Ao zerar o cronômetro, suas respostas salvas são enviadas automaticamente.
                 </li>
               </ul>
 
-              <div className="flex flex-col gap-3 sm:flex-row">
-                <Button
-                  size="lg"
-                  className="h-13 flex-1 text-base"
-                  onClick={startTest}
-                  disabled={phase === 'starting'}
-                >
-                  <Play className="h-4 w-4" />
-                  {phase === 'starting' ? 'Preparando suas 40 perguntas...' : 'Iniciar meu teste'}
-                </Button>
-                <Button size="lg" variant="outline" className="h-13" asChild>
-                  <Link to="/">Voltar ao início</Link>
+              <div className="pt-1 text-center sm:text-left">
+                <Button size="sm" variant="ghost" className="text-slate-500" asChild>
+                  <Link to="/">
+                    <ArrowLeft className="h-3.5 w-3.5" />
+                    Voltar ao início
+                  </Link>
                 </Button>
               </div>
             </CardContent>
           </Card>
         )}
 
-        {/* RUNNING SCREEN — ONE QUESTION AT A TIME */}
+        {/* RUNNING SCREEN — COMPACT ONE-SCREEN QUESTION LAYOUT */}
         {phase === 'running' && currentQ && (
-          <div className="space-y-5">
+          <div className="space-y-3">
             {/* Compact progress meta row */}
             <div className="flex items-center justify-between text-xs text-slate-500">
               <div className="flex items-center gap-2">
@@ -495,7 +502,7 @@ export function TestPage() {
               <div className="flex items-center gap-2">
                 {saveState === 'saving' && <span className="text-slate-400">Salvando...</span>}
                 {saveState === 'saved' && (
-                  <span className="inline-flex items-center gap-1 text-emerald-600 font-medium">
+                  <span className="inline-flex items-center gap-1 font-medium text-emerald-600">
                     <Check className="h-3.5 w-3.5" />
                     Salvo
                   </span>
@@ -503,11 +510,9 @@ export function TestPage() {
               </div>
             </div>
 
-            <Progress value={progressPct} className="h-2" />
-
             {/* Question Card */}
             <Card className="border-slate-200/90 shadow-md">
-              <CardContent className="p-5 sm:p-8">
+              <CardContent className="p-4 sm:p-5">
                 <QuestionCardView
                   question={currentQ}
                   selectedOptionId={answers[currentQ.id]?.selectedOptionId}
@@ -515,9 +520,10 @@ export function TestPage() {
                 />
 
                 {/* Primary Controls: Voltar | Pular | Avançar / Finalizar */}
-                <div className="mt-8 flex flex-wrap items-center justify-between gap-2.5 border-t border-slate-100 pt-5">
+                <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3.5">
                   <Button
                     type="button"
+                    size="sm"
                     variant="outline"
                     onClick={() => goToIndex(currentIdx - 1)}
                     disabled={currentIdx === 0}
@@ -527,19 +533,20 @@ export function TestPage() {
                   </Button>
 
                   <div className="flex items-center gap-2">
-                    <Button type="button" variant="ghost" onClick={handleSkip}>
+                    <Button type="button" size="sm" variant="ghost" onClick={handleSkip}>
                       <SkipForward className="h-4 w-4" />
                       Pular
                     </Button>
 
                     {currentIdx < questions.length - 1 ? (
-                      <Button type="button" onClick={() => goToIndex(currentIdx + 1)}>
+                      <Button type="button" size="sm" onClick={() => goToIndex(currentIdx + 1)}>
                         Avançar
                         <ArrowRight className="h-4 w-4" />
                       </Button>
                     ) : (
                       <Button
                         type="button"
+                        size="sm"
                         className="bg-violet-600 hover:bg-violet-700"
                         onClick={() => setConfirmFinishOpen(true)}
                       >
@@ -553,8 +560,8 @@ export function TestPage() {
             </Card>
 
             {/* Compact Question Map + Always-available Finish button */}
-            <div className="rounded-2xl border border-slate-200 bg-white p-4">
-              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <div className="rounded-xl border border-slate-200 bg-white p-3">
+              <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-500">
                   <span className="inline-flex items-center gap-1.5">
                     <span className="h-2.5 w-2.5 rounded-sm bg-violet-200" /> Respondida
@@ -572,14 +579,14 @@ export function TestPage() {
                   size="sm"
                   variant="outline"
                   onClick={() => setConfirmFinishOpen(true)}
-                  className="text-xs font-semibold"
+                  className="h-7 px-2.5 text-xs font-semibold"
                 >
-                  <Flag className="h-3.5 w-3.5 text-violet-600" />
+                  <Flag className="h-3 w-3 text-violet-600" />
                   Finalizar teste
                 </Button>
               </div>
 
-              <div className="grid grid-cols-8 gap-1.5 sm:grid-cols-10">
+              <div className="grid grid-cols-10 gap-1">
                 {questions.map((q, idx) => {
                   const isAnswered = Boolean(answers[q.id]?.selectedOptionId);
                   const isSkipped = !isAnswered && Boolean(skippedIds[q.id]);
@@ -589,7 +596,7 @@ export function TestPage() {
                       key={q.id}
                       type="button"
                       onClick={() => goToIndex(idx)}
-                      className={`h-8 rounded-lg text-xs font-bold transition-colors ${
+                      className={`h-7 rounded-md text-[11px] font-bold transition-colors ${
                         isCurrent
                           ? 'bg-navy-900 text-white ring-2 ring-violet-500 ring-offset-1'
                           : isAnswered
