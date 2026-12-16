@@ -1,0 +1,25 @@
+services:
+  iqtest:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: iqtest-app
+    restart: unless-stopped
+    ports:
+      - "${PORT:-3001}:3001"
+    env_file:
+      - .env
+    environment:
+      NODE_ENV: production
+      PORT: 3001
+    volumes:
+      - iqtest_data:/app/backend/data
+      - iqtest_uploads:/app/backend/uploads
+      - iqtest_reports:/app/backend/storage/reports
+      - iqtest_logs:/app/backend/logs
+
+volumes:
+  iqtest_data:
+  iqtest_uploads:
+  iqtest_reports:
+  iqtest_logs:
