@@ -126,12 +126,23 @@ export async function createOrFindAsaasCustomer(input: {
 
   // Try to find existing customer by CPF/CNPJ first
   if (cleanCpf) {
-    const list = await asaasFetch<{ data?: Array<{ id: string }> }>(
+    const list = await asaasFetch<{ data?: Array<{ id: string; notificationDisabled?: boolean }> }>(
       cfg,
       `/customers?cpfCnpj=${encodeURIComponent(cleanCpf)}`
     );
     if (list.data && list.data.length > 0) {
-      return list.data[0].id;
+      const existing = list.data[0];
+      if (!existing.notificationDisabled) {
+        try {
+          await asaasFetch(cfg, `/customers/${encodeURIComponent(existing.id)}`, {
+            method: 'PUT',
+            body: JSON.stringify({ notificationDisabled: true }),
+          });
+        } catch {
+          // Non-fatal: proceed with charge even if notification update fails
+        }
+      }
+      return existing.id;
     }
   }
 
@@ -144,7 +155,7 @@ export async function createOrFindAsaasCustomer(input: {
       email: input.email,
       cpfCnpj: cleanCpf,
       mobilePhone: cleanPhone || undefined,
-      notificationDisabled: false,
+      notificationDisabled: true,
     }),
   });
 
